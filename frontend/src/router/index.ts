@@ -9,6 +9,7 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: '', redirect: '/dashboard' },
       { path: 'dashboard', name: 'dashboard', component: () => import('@/views/Dashboard.vue') },
+      { path: 'agent', name: 'agent', component: () => import('@/views/Agent.vue') },
       { path: 'history', name: 'history', component: () => import('@/views/History.vue') },
       { path: 'reports', name: 'reports', component: () => import('@/views/Reports.vue') },
       { path: 'settings', name: 'settings', component: () => import('@/views/Settings.vue'), meta: { requireAdmin: true } },

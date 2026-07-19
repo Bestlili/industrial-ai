@@ -48,12 +48,19 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """FastAPI 生命周期：启动时拉起采集/推理/传感器线程，绑定 WS 队列。"""
+    """FastAPI 生命周期：启动时拉起采集/推理/传感器/健康评分线程，绑定 WS 队列。"""
     logging.basicConfig(
         level=settings.log_level,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
-    logger.info("==== industrial_ai 启动 ====")
+    logger.info("==== industrial_ai 边缘端启动 ====")
+
+    # 0. 初始化数据库（静态表 + 今日分表）
+    from db import init_db
+    try:
+        init_db()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("DB 初始化失败（可能已存在）: %s", exc)
 
     # 1. 绑定 WebSocket 队列到当前事件循环
     ws_manager.attach_loop(asyncio.get_running_loop())
@@ -65,18 +72,47 @@ async def lifespan(app: FastAPI):
     # 3. 启动 DetectionBridge（采集 → 校验 → 推理 → 写库 → WS 推送，约束 §9: 10fps）
     detection_bridge.start()
 
-    # 4. 启动 WebSocket 消费协程
+    # 4. 启动 HealthBridge（健康评分 60s + WS 推送，约束 §9）
+    try:
+        from modules.m3_health import health_bridge
+        health_bridge.start()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("HealthBridge 启动失败: %s", exc)
+
+    # 5. 启动 RuleEngine（规则引擎兜底，约束 §4.2 安全回路不依赖 LLM/网络）
+    try:
+        from modules.m0_rule_engine import rule_engine
+        rule_engine.start()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("RuleEngine 启动失败: %s", exc)
+
+    # 6. 启动 WebSocket 消费协程
     consumer_task = asyncio.create_task(ws_manager.consume())
 
     logger.info("所有后台任务已启动")
     try:
         yield
     finally:
-        logger.info("==== industrial_ai 关闭 ====")
+        logger.info("==== industrial_ai 边缘端关闭 ====")
         consumer_task.cancel()
         try:
             await consumer_task
         except asyncio.CancelledError:
+            pass
+        try:
+            from modules.m0_rule_engine import rule_engine
+            rule_engine.stop()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from modules.m3_health import health_bridge
+            health_bridge.stop()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from modules.m5_control import cleanup as _cleanup_fan
+            _cleanup_fan()
+        except Exception:  # noqa: BLE001
             pass
         detection_bridge.stop()
         sensor_collector.stop()
@@ -87,9 +123,9 @@ async def lifespan(app: FastAPI):
 # ---------------------------------------------------------------------------
 
 app = FastAPI(
-    title="industrial_ai",
-    description="边缘AI与大模型智能体的工业质检与预测性维护系统",
-    version="0.2.0",
+    title="industrial_ai-edge",
+    description="边缘AI与大模型智能体的工业质检与预测性维护系统 - 边缘端",
+    version="0.3.0",
     lifespan=lifespan,
 )
 
@@ -280,6 +316,30 @@ async def control_fan(body: dict) -> dict:
     except Exception as exc:  # noqa: BLE001
         logger.exception("control_fan 异常")
         return {"code": 1, "message": f"控制失败: {exc}", "data": None}
+
+
+@app.get("/api/control/fan/state")
+async def fan_state() -> dict:
+    """查询风扇当前状态（前端设备状态区用）。"""
+    try:
+        from modules.m5_control import get_fan_state
+        return {"code": 0, "message": "ok", "data": get_fan_state()}
+    except ImportError:
+        return {"code": 1, "message": "M5 控制模块未实现 (Day4)", "data": None}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 1, "message": f"查询失败: {exc}", "data": None}
+
+
+@app.get("/api/rule_engine/status")
+async def rule_engine_status() -> dict:
+    """规则引擎状态（约束 §4.2 安全回路可观测）。"""
+    try:
+        from modules.m0_rule_engine import rule_engine
+        return {"code": 0, "message": "ok", "data": rule_engine.status()}
+    except ImportError:
+        return {"code": 1, "message": "规则引擎未实现 (Day4)", "data": None}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 1, "message": f"查询失败: {exc}", "data": None}
 
 
 # ---------------------------------------------------------------------------

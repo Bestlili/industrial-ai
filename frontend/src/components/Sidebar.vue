@@ -30,6 +30,12 @@ const navItems: NavItem[] = [
     icon: 'dashboard',
   },
   {
+    path: '/agent',
+    label: 'Agent 助手',
+    sublabel: 'AGENT',
+    icon: 'agent',
+  },
+  {
     path: '/history',
     label: '历史查询',
     sublabel: 'HISTORY',
@@ -117,6 +123,12 @@ function handleLogout() {
             <svg v-else-if="item.icon === 'history'" width="16" height="16" viewBox="0 0 16 16" fill="none">
               <circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.2" />
               <path d="M8 4.5V8L10.5 10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+            </svg>
+            <!-- agent -->
+            <svg v-else-if="item.icon === 'agent'" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <circle cx="8" cy="6" r="3" stroke="currentColor" stroke-width="1.2" />
+              <path d="M3 14c0-2.8 2.2-5 5-5s5 2.2 5 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+              <circle cx="8" cy="6" r="0.6" fill="currentColor" />
             </svg>
             <!-- report -->
             <svg v-else-if="item.icon === 'report'" width="16" height="16" viewBox="0 0 16 16" fill="none">

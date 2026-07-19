@@ -59,10 +59,10 @@ async def lifespan(app: FastAPI):
 
     # 初始化云端 SQLite（agent_traces）
     try:
-        from cloud.modules.m4_trace import init_cloud_db
-        init_cloud_db()
+        from cloud.modules.m4_trace import _init_db as _init_trace_db
+        _init_trace_db()
     except Exception as exc:  # noqa: BLE001
-        logger.warning("云端 DB 初始化失败（Day3 补齐）: %s", exc)
+        logger.warning("云端 DB 初始化失败: %s", exc)
 
     yield
     logger.info("==== industrial_ai 云端关闭 ====")
@@ -177,10 +177,10 @@ async def agent_chat(body: dict) -> dict:
 
 @app.get("/api/agent/traces")
 async def agent_traces(limit: int = 20) -> dict:
-    """查询决策链 trace。Day 3 实现。"""
+    """查询决策链 trace。"""
     try:
-        from cloud.modules.m4_trace import query_traces
-        rows = query_traces(limit=limit)
+        from cloud.modules.m4_trace import list_traces
+        rows = await list_traces(limit=limit)
         return {"code": 0, "message": "ok", "data": rows}
     except Exception as exc:  # noqa: BLE001
         return {"code": 1, "message": f"trace 查询失败: {exc}", "data": []}
@@ -193,7 +193,7 @@ async def agent_traces(limit: int = 20) -> dict:
 @app.post("/api/report/generate")
 async def report_generate(body: dict) -> dict:
     """生成维护报告。body: {"period": "daily|weekly"}"""
-    from cloud.modules.m4_agent import generate_report
+    from cloud.modules.m4_tools import generate_report
     period = body.get("period", "daily")
     try:
         result = await generate_report(period)

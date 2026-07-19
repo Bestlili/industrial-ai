@@ -148,6 +148,12 @@ export const controlApi = {
       '/control/fan',
       { method: 'POST', body: JSON.stringify({ action, source }) },
     ),
+  fanState: () => edgeReq<{ state: string; source: string; updated_at: number; retries: number; last_error: string }>(
+    '/control/fan/state',
+  ),
+  ruleEngineStatus: () => edgeReq<{ running: boolean; tick_count: number; last_cpu_t: number; rules: Record<string, number> }>(
+    '/rule_engine/status',
+  ),
 }
 
 // ---------------------------------------------------------------------------
