@@ -1,0 +1,148 @@
+/* ============================================================================
+ * 全局样式 —— 严格复刻 Industrial Inspection Dashboard 设计稿
+ * 暗色科技风：青色(#00c8f8) + 绿色(#00f0aa) + 红/黄状态色
+ * 字体：Inter(正文) / JetBrains Mono(数字) / Rajdhani(展示)
+ * ==========================================================================*/
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Rajdhani:wght@400;500;600;700&display=swap');
+
+:root {
+  --background: #060b14;
+  --foreground: #e2e8f0;
+  --card: #0d1626;
+  --card-foreground: #e2e8f0;
+  --primary: #00c8f8;
+  --primary-foreground: #060b14;
+  --secondary: #0f1f35;
+  --secondary-foreground: #94a3b8;
+  --muted: #0a1422;
+  --muted-foreground: #64748b;
+  --accent: #00f0aa;
+  --accent-foreground: #060b14;
+  --border: rgba(0, 200, 248, 0.12);
+  --ring: #00c8f8;
+  --radius: 4px;
+
+  --status-ok: #00f0aa;
+  --status-warn: #ffb020;
+  --status-error: #ff3b5c;
+  --status-info: #00c8f8;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(0, 200, 248, 0.2); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(0, 200, 248, 0.4); }
+* { scrollbar-width: thin; scrollbar-color: rgba(0, 200, 248, 0.2) transparent; }
+
+.grid-scan {
+  background-image:
+    linear-gradient(rgba(0, 200, 248, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 200, 248, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.glow-cyan { box-shadow: 0 0 12px rgba(0, 200, 248, 0.25), 0 0 1px rgba(0, 200, 248, 0.4); }
+.glow-green { box-shadow: 0 0 12px rgba(0, 240, 170, 0.25), 0 0 1px rgba(0, 240, 170, 0.4); }
+.glow-red { box-shadow: 0 0 12px rgba(255, 59, 92, 0.3), 0 0 1px rgba(255, 59, 92, 0.5); }
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  position: relative;
+  overflow: hidden;
+}
+.panel::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0, 200, 248, 0.4), transparent);
+}
+
+.stat-value {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.mono { font-family: 'JetBrains Mono', monospace; }
+.font-display { font-family: 'Rajdhani', system-ui, sans-serif; }
+
+.scanline { position: relative; overflow: hidden; }
+.scanline::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.15) 2px, rgba(0,0,0,0.15) 4px);
+  pointer-events: none;
+}
+
+@keyframes pulse-dot { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(0.8); } }
+@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes slide-in { from { transform: translateY(-8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+.anim-pulse-dot { animation: pulse-dot 2s ease-in-out infinite; }
+.anim-slide-in { animation: slide-in 0.2s ease-out; }
+.anim-fade-in { animation: fade-in 0.3s ease-out; }
+
+.corner-tl::before {
+  content: ''; position: absolute; top: 0; left: 0;
+  width: 12px; height: 12px;
+  border-top: 2px solid var(--primary); border-left: 2px solid var(--primary);
+}
+.corner-tr::after {
+  content: ''; position: absolute; top: 0; right: 0;
+  width: 12px; height: 12px;
+  border-top: 2px solid var(--primary); border-right: 2px solid var(--primary);
+}
+
+/* flex / spacing 工具类（替代 Tailwind，保持轻量） */
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.flex-1 { flex: 1 1 0%; }
+.items-center { align-items: center; }
+.items-end { align-items: flex-end; }
+.justify-center { justify-content: center; }
+.justify-between { justify-content: space-between; }
+.gap-1 { gap: 4px; } .gap-1\.5 { gap: 6px; } .gap-2 { gap: 8px; } .gap-3 { gap: 12px; } .gap-4 { gap: 16px; }
+.h-screen { height: 100vh; }
+.min-h-screen { min-height: 100vh; }
+.w-full { width: 100%; }
+.max-w-sm { max-width: 24rem; }
+.p-4 { padding: 16px; } .p-6 { padding: 24px; } .px-3 { padding-left: 12px; padding-right: 12px; }
+.px-4 { padding-left: 16px; padding-right: 16px; } .py-1 { padding-top: 4px; padding-bottom: 4px; }
+.py-1\.5 { padding-top: 6px; padding-bottom: 6px; } .py-2 { padding-top: 8px; padding-bottom: 8px; }
+.py-2\.5 { padding-top: 10px; padding-bottom: 10px; } .py-3 { padding-top: 12px; padding-bottom: 12px; }
+.py-4 { padding-top: 16px; padding-bottom: 16px; } .pt-4 { padding-top: 16px; } .mt-1 { margin-top: 4px; }
+.mt-4 { margin-top: 16px; } .mt-5 { margin-top: 20px; } .mb-1 { margin-bottom: 4px; } .mb-4 { margin-bottom: 16px; }
+.mb-5 { margin-bottom: 20px; } .mb-8 { margin-bottom: 32px; } .ml-auto { margin-left: auto; } .mr-auto { margin-right: auto; }
+.text-xs { font-size: 12px; } .text-sm { font-size: 14px; } .text-2xl { font-size: 24px; }
+.font-500 { font-weight: 500; } .font-600 { font-weight: 600; } .font-700 { font-weight: 700; }
+.tracking-wider { letter-spacing: 0.05em; } .tracking-widest { letter-spacing: 0.1em; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.text-center { text-align: center; }
+.overflow-hidden { overflow: hidden; } .overflow-auto { overflow: auto; } .overflow-y-auto { overflow-y: auto; }
+.relative { position: relative; } .absolute { position: absolute; }
+.transition-all { transition: all 0.2s; }
+.rounded-full { border-radius: 9999px; }
+.cursor-pointer { cursor: pointer; }
