@@ -45,7 +45,7 @@ else
     echo "[OK] develop 分支已创建"
 fi
 
-echo "==== [5/5] 推送到 Gitee ===="
+echo "==== [5/5] 推送到 GitHub ===="
 echo "[INFO] 首次推送会要求认证（GitHub）："
 echo "       - 用户名：你的 GitHub 用户名（Bestlili）"
 echo "       - 密码：GitHub 密码已不支持 HTTPS 推送，必须用 Personal Access Token (PAT)"
