@@ -2,7 +2,7 @@
 云端 FastAPI 入口 (边云协同架构 B)
 
 跑在电脑上，端口 8081。提供：
-  - POST /api/agent/chat       Agent 问答（调 Qwen-Max，5s 超时进降级）
+  - POST /api/agent/chat       Agent 问答（调 DeepSeek，5s 超时进降级）
   - GET  /api/agent/traces     查询决策链 trace
   - POST /api/report/generate  生成维护报告
   - GET  /api/edge/status      透传边缘端状态

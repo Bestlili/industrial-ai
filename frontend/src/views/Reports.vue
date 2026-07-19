@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Day 5 实现：报告生成页
 // 对应 plan.md Day 5：前端报告生成页，接入 POST /api/report/generate
-// 边云协同架构 B：报告生成走云端 8081（LLM 可用时由 Qwen-Max 生成，不可用时模板降级）
+// 边云协同架构 B：报告生成走云端 8081（LLM 可用时由 DeepSeek 生成，不可用时模板降级）
 // 约束 §4.1：降级模式下报告由模板生成，仍可用
 import { ref, computed, onMounted } from 'vue'
 import { reportApi, type ReportResult } from '@/api'

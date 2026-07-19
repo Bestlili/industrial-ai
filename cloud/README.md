@@ -4,7 +4,7 @@
 
 ## 职责
 
-- **LLM Agent (M4)**：LangGraph 状态机 + Qwen-Max 云 API 问答
+- **LLM Agent (M4)**：LangGraph 状态机 + DeepSeek 云 API 问答（OpenAI 兼容协议）
 - **降级模式**：LLM 不可达时关键词匹配 + 模板回复
 - **报告生成**：调 LLM 生成日报/周报
 - **前端托管**：挂载 `frontend/dist` 静态资源
@@ -40,8 +40,9 @@ bash scripts/start_cloud.sh
 | `EDGE_BASE_URL` | http://192.168.1.108:8080 | 边缘端 Jetson 地址 |
 | `EDGE_WS_URL` | ws://192.168.1.108:8080/ws | 边缘端 WS 地址 |
 | `EDGE_TIMEOUT_S` | 3.0 | 调边缘端超时 |
-| `LLM_API_KEY` | (空) | dashscope API key，空则降级 |
-| `LLM_MODEL` | qwen-max | Qwen 模型名 |
+| `LLM_API_KEY` | (空) | DeepSeek API key (sk-xxx)，空则降级 |
+| `LLM_MODEL` | deepseek-chat | DeepSeek 模型名（deepseek-chat / deepseek-reasoner） |
+| `LLM_BASE_URL` | https://api.deepseek.com/v1 | OpenAI 兼容端点 |
 | `LLM_TIMEOUT_S` | 5 | LLM 超时进降级 |
 | `JWT_SECRET` | dev_only... | 与边缘端共享 |
 
@@ -63,5 +64,5 @@ bash scripts/start_cloud.sh
 
 只装云端需要的：
 ```bash
-pip install fastapi uvicorn httpx langgraph langchain dashscope pydantic-settings
+pip install fastapi uvicorn httpx langgraph langchain openai pydantic-settings
 ```

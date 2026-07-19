@@ -104,7 +104,7 @@ function formatTools(t?: string[]): string {
           </div>
         </div>
         <div class="text-xs mono" style="color: #64748b;">
-          Qwen-Max · 5s 超时降级
+          DeepSeek · 5s 超时降级
         </div>
       </div>
 

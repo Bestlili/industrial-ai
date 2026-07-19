@@ -53,7 +53,8 @@ httpx>=0.27                     # FastAPI 测试客户端 + 云端调边缘端
 langgraph>=0.2.0
 langchain>=0.3.0
 langchain-core>=0.3.0
-dashscope>=1.20.0               # Qwen-Max 云端 API SDK (规范 §1.3, 需外网)
+dashscope>=1.20.0               # 兼容保留（已切换为 DeepSeek）
+openai>=1.30.0                  # DeepSeek OpenAI 兼容协议 SDK (规范 §1.3, 需外网)
 
 # --- 硬件控制 (M5, 边缘端) ---
 # Jetson.GPIO 需在 Jetson 上单独安装（系统包或源码），不通过 pip 在非 Jetson 上装

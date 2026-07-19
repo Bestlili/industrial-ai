@@ -8,7 +8,7 @@ M4 Agent —— LangGraph 状态机实现（云端，边云协同架构 B）
   降级分支：LLM 超时 5s 或不可用 → degraded_mode（本地关键词匹配 + 规则）
 
 约束：
-  §1.3 禁止本地 LLM 权重 —— 仅通过 dashscope SDK 调云 API
+  §1.3 禁止本地 LLM 权重 —— 仅通过 OpenAI 兼容协议调 DeepSeek 云 API
   §4.1 LLM 超时 5s 进降级，降级下 Agent 仍可用工具但综合由模板生成
   §4.2 安全回路不依赖 LLM —— 控制类工具调用边缘 M5，M5 内部规则引擎兜底
   §3.2 调用方向：cloud M4 → edge_client → HTTP → edge M1/M2/M3/M5
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# LLM 调用封装（dashscope SDK，约束 §1.3 仅云 API）
+# LLM 调用封装（OpenAI 兼容协议调 DeepSeek，约束 §1.3 仅云 API）
 # ---------------------------------------------------------------------------
 
 _LLM_CLIENT: Any = None
@@ -49,14 +49,14 @@ def _llm_available() -> bool:
 
 async def _call_llm_with_timeout(prompt: str, timeout_s: float | None = None) -> str:
     """
-    调用 Qwen-Max，超时返回空串（触发降级）。
-    使用 dashscope SDK 的同步接口 + asyncio.to_thread 桥接到异步。
+    调用 DeepSeek（OpenAI 兼容 chat/completions），超时返回空串（触发降级）。
+    使用同步接口 + asyncio.to_thread 桥接到异步。
     """
     if not _llm_available():
         return ""
     timeout = timeout_s or cloud_settings.llm_timeout_s
     try:
-        return await asyncio.wait_for(_call_dashscope(prompt), timeout=timeout)
+        return await asyncio.wait_for(_call_deepseek(prompt), timeout=timeout)
     except asyncio.TimeoutError:
         logger.warning("LLM 调用超时 %.1fs，进降级", timeout)
         return ""
@@ -65,28 +65,54 @@ async def _call_llm_with_timeout(prompt: str, timeout_s: float | None = None) ->
         return ""
 
 
-async def _call_dashscope(prompt: str) -> str:
-    """dashscope 同步调用包装为异步。"""
+async def _call_deepseek(prompt: str) -> str:
+    """DeepSeek OpenAI 兼容调用包装为异步。
+
+    优先使用 openai SDK（若已安装），否则回退到 httpx 直接 POST
+    /v1/chat/completions。两种方式都走 cloud_settings.llm_base_url。
+    """
     def _sync() -> str:
-        import dashscope
-        dashscope.api_key = cloud_settings.llm_api_key
-        if cloud_settings.llm_base_url:
-            dashscope.base_http_api_url = cloud_settings.llm_base_url
-        resp = dashscope.Generation.call(
-            model=cloud_settings.llm_model,
-            prompt=prompt,
-            result_format="message",
-        )
-        if resp.status_code != 200:
-            logger.warning("dashscope 返回非 200: %s %s", resp.status_code, getattr(resp, "message", ""))
-            return ""
-        # 兼容 message 格式
+        # 优先 openai SDK
         try:
-            return resp.output.choices[0].message.content
-        except Exception:  # noqa: BLE001
+            from openai import OpenAI
+            client = OpenAI(
+                api_key=cloud_settings.llm_api_key,
+                base_url=cloud_settings.llm_base_url or "https://api.deepseek.com/v1",
+            )
+            resp = client.chat.completions.create(
+                model=cloud_settings.llm_model or "deepseek-chat",
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.3,
+                stream=False,
+            )
+            return resp.choices[0].message.content or ""
+        except ImportError:
+            pass
+        # 回退 httpx
+        import httpx
+        url = (cloud_settings.llm_base_url or "https://api.deepseek.com/v1").rstrip("/")
+        if not url.endswith("/chat/completions"):
+            url = url + "/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {cloud_settings.llm_api_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "model": cloud_settings.llm_model or "deepseek-chat",
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.3,
+            "stream": False,
+        }
+        with httpx.Client(timeout=cloud_settings.llm_timeout_s) as c:
+            r = c.post(url, headers=headers, json=payload)
+            if r.status_code != 200:
+                logger.warning("deepseek 返回非 200: %s %s", r.status_code, r.text[:200])
+                return ""
+            data = r.json()
             try:
-                return resp.output.text
-            except Exception:  # noqa: BLE001
+                return data["choices"][0]["message"]["content"] or ""
+            except (KeyError, IndexError):
+                logger.warning("deepseek 响应格式异常: %s", str(data)[:200])
                 return ""
     return await asyncio.to_thread(_sync)
 

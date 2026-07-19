@@ -23,8 +23,8 @@
 ```
 
 - Jetson 与电脑同处一个局域网，互通
-- 该局域网**无外网出口**，无法访问云端 Qwen-Max API
-- 电脑另有外网（手机热点/4G/其他 WiFi）可调 dashscope
+- 该局域网**无外网出口**，无法访问云端 DeepSeek API
+- 电脑另有外网（手机热点/4G/其他 WiFi）可调 DeepSeek OpenAI 兼容 API
 
 ### 1.2 约束冲突
 
@@ -43,8 +43,8 @@
   - 断网全功能，符合 §4.2
   - YOLO+TensorRT 在 Jetson 上跑，**这就是边缘AI的核心**
 - **云端 (电脑)**：LLM Agent + 报告生成 + 前端托管
-  - LLM 本就是云服务（Qwen-Max 云 API），放云上调更自然
-  - 电脑有外网，能调 dashscope
+  - LLM 本就是云服务（DeepSeek 云 API），放云上调更自然
+  - 电脑有外网，能调 DeepSeek OpenAI 兼容 API
 - **通信**：云端通过局域网 HTTP/WS 调边缘端 REST API 拿数据
 
 ## 2. 架构图
@@ -59,7 +59,7 @@
 │   │                          │      │                        │  │
 │   │  ┌──────────────────┐    │      │  ┌──────────────────┐  │  │
 │   │  │ M1 视觉质检       │    │      │  │ M4 LLM Agent     │  │  │
-│   │  │ YOLO11n+TRT      │    │      │  │ Qwen-Max (云API) │  │  │
+│   │  │ YOLO11n+TRT      │    │      │  │ DeepSeek (云API) │  │  │
 │   │  └──────────────────┘    │      │  └──────────────────┘  │  │
 │   │  ┌──────────────────┐    │      │  ┌──────────────────┐  │  │
 │   │  │ M2 传感器采集     │◄───┼──────┼─►│ edge_client      │  │  │
@@ -89,8 +89,8 @@
                                   ▼
                        ┌──────────────────────┐
                        │  外网 (手机热点/4G)   │
-                       │  → dashscope API     │
-                       │  → Qwen-Max          │
+                       │  → DeepSeek API    │
+                       │  → deepseek-chat   │
                        └──────────────────────┘
 ```
 
@@ -104,7 +104,7 @@
 | M5 风扇控制 | 边缘端 `backend/modules/m5_control.py` | GPIO + 幂等 + 重试 | ✅ |
 | M0 规则引擎 | 边缘端 `backend/modules/m5_rule_engine.py` | 温度>50→开风扇 守护线程 | ✅ |
 | M6 边缘 Web | 边缘端 `backend/main.py` | FastAPI :8080 + WS | ✅ |
-| **M4 LLM Agent** | **云端** `cloud/modules/m4_*.py` | LangGraph + Qwen-Max | ❌ 需外网 |
+| **M4 LLM Agent** | **云端** `cloud/modules/m4_*.py` | LangGraph + DeepSeek | ❌ 需外网 |
 | M4 降级模式 | 云端 `cloud/modules/m4_degraded.py` | LLM 不可达时关键词匹配 | ✅ |
 | M6 云端 Web | 云端 `cloud/main.py` | FastAPI :8081 + 前端托管 | ✅ |
 | 前端 | 云端 `frontend/dist` | Vue3 UI | ✅ |
@@ -117,7 +117,7 @@
    ▼
 ┌─────────────────────────┐
 │ 第1层: LLM Agent (云)    │  电脑有外网 + API key 有效
-│ Qwen-Max 自然语言回复    │  → 完整 AI 问答
+│ DeepSeek 自然语言回复    │  → 完整 AI 问答
 └────────────┬────────────┘
              │ 5s 超时 / 无外网 / API key 空
              ▼
@@ -145,7 +145,7 @@
 
 ### 云端内部
 - M4 Agent → edge_client → HTTP → 边缘端 M1/M2/M3/M5 ✅
-- M4 Agent → dashscope (外网) ✅
+- M4 Agent → DeepSeek OpenAI 兼容 API (外网) ✅
 - **云端不直接 import 边缘端模块**，跨边界只走 HTTP/WS
 
 ### 跨边界
@@ -190,6 +190,6 @@ uvicorn cloud.main:app --host 0.0.0.0 --port 8081
 
 ## 7. 答辩话术
 
-> "本系统采用**边云协同架构**：边缘端 Jetson 负责实时性强的视觉推理、传感器采集、设备控制，断网仍能独立工作，保证生产安全；云端电脑负责需要外网的 LLM Agent 问答和报告生成。LLM 本身就是云服务（Qwen-Max 云 API），放云端调用是自然选择。
+> "本系统采用**边云协同架构**：边缘端 Jetson 负责实时性强的视觉推理、传感器采集、设备控制，断网仍能独立工作，保证生产安全；云端电脑负责需要外网的 LLM Agent 问答和报告生成。LLM 本身就是云服务（DeepSeek 云 API），放云端调用是自然选择。
 >
 > 边缘AI的核心——YOLO+TensorRT 实时推理——在 Jetson 上完成，符合边缘AI定义。三层降级策略保证系统在任意网络条件下都能工作：LLM 正常时完整 AI 问答，云端不可达时降级到关键词匹配，最坏情况下边缘端规则引擎独立兜底，温度超阈值自动开风扇，不依赖任何网络和 LLM。"

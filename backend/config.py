@@ -76,9 +76,9 @@ class Settings(BaseSettings):
     health_temp_threshold: float = 45.0  # 规范 §3.3: 45℃ 起扣
     health_cpu_temp_alarm: float = 80.0  # 约束 §1.1 B6: >80℃ 告警
 
-    # --- Agent (M4) ---
-    llm_api_key: str = ""  # dashscope API key
-    llm_model: str = "qwen-max"
+    # --- Agent (M4) ---（已迁移至云端 cloud/，以下字段仅保留兼容）
+    llm_api_key: str = ""  # DeepSeek API key (云端使用，边缘端不再调用)
+    llm_model: str = "deepseek-chat"
     llm_timeout_s: int = 5         # 约束 §4.1: 5s 超时进降级
     llm_max_iterations: int = 8    # 规范 §3.5: 防死循环
     agent_trace_retention: Literal["permanent"] = "permanent"  # 约束 §8.2

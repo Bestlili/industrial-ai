@@ -40,13 +40,18 @@ class CloudSettings(BaseSettings):
     # 调边缘端 HTTP 的总超时（秒）
     edge_timeout_s: float = 3.0
 
-    # --- LLM (Qwen-Max 云 API) ---
-    # dashscope API key；为空或无外网时自动进降级模式
+    # --- LLM (DeepSeek 云 API，OpenAI 兼容协议) ---
+    # API key；为空或无外网时自动进降级模式
+    # DeepSeek: https://platform.deepseek.com 申请 sk-xxx
     llm_api_key: str = ""
-    llm_model: str = "qwen-max"
+    # DeepSeek 模型名：deepseek-chat (V3) / deepseek-reasoner (R1)
+    llm_model: str = "deepseek-chat"
     llm_timeout_s: int = 5         # 约束 §4.1: 5s 超时进降级
     llm_max_iterations: int = 8    # 规范 §3.5: 防死循环
-    llm_base_url: str = ""  # dashscope 默认走官方，留空即可
+    # OpenAI 兼容 base_url；DeepSeek 官方端点
+    llm_base_url: str = "https://api.deepseek.com/v1"
+    # 调用协议：openai_compat（OpenAI 兼容 chat/completions）
+    llm_provider: str = "openai_compat"
 
     # --- JWT 认证 (与边缘端共享同一套密钥) ---
     jwt_secret: str = "dev_only_secret_change_in_prod"

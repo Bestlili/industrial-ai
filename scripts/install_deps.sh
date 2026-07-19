@@ -36,7 +36,7 @@ checks = [
     ("cv2", "OpenCV"),
     ("langgraph", "LangGraph"),
     ("langchain", "LangChain"),
-    ("dashscope", "Qwen SDK"),
+    ("openai", "DeepSeek OpenAI 兼容 SDK"),
     ("psutil", "psutil"),
     ("smbus2", "smbus2"),
 ]
