@@ -343,6 +343,208 @@ async def rule_engine_status() -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Day6：历史查询 API（前端 History.vue 调用）
+# 约束 §8.1：按天分表 sensor_data_YYYYMMDD / detection_records_YYYYMMDD
+# 约束 §8.2：仅 fail 帧归档 7 天
+# ---------------------------------------------------------------------------
+
+def _parse_date(s: str) -> "date|None":
+    """安全解析 YYYY-MM-DD。"""
+    from datetime import datetime, date
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def _date_range(start: str, end: str):
+    """返回 [start, end] 闭区间日期列表；非法时回退到今天。"""
+    from datetime import date, timedelta
+    sd = _parse_date(start)
+    ed = _parse_date(end)
+    today = date.today()
+    if sd is None:
+        sd = today
+    if ed is None:
+        ed = today
+    if sd > ed:
+        sd, ed = ed, sd
+    # 限制最多 7 天，避免大表扫描
+    if (ed - sd).days > 6:
+        ed = sd + timedelta(days=6)
+    days = []
+    cur = sd
+    while cur <= ed:
+        days.append(cur)
+        cur += timedelta(days=1)
+    return days
+
+
+@app.get("/api/detection/history")
+async def detection_history(
+    start: str = "",
+    end: str = "",
+    status: str = "",
+    dtype: str = "",
+    page: int = 1,
+    page_size: int = 20,
+) -> dict:
+    """检测历史查询（Day6）。
+    Query:
+      start, end: YYYY-MM-DD，默认今天；最多跨度 7 天
+      status: pass / fail / low_conf，空表示全部
+      dtype: 缺陷类型（如 A6/F4），空表示全部
+      page, page_size: 分页，默认 1/20，page_size 上限 100
+    """
+    from db import get_conn, detection_table_name
+
+    if page < 1:
+        page = 1
+    if page_size < 1:
+        page_size = 20
+    if page_size > 100:
+        page_size = 100
+
+    days = _date_range(start, end)
+    where_parts = []
+    params: list = []
+    if status:
+        where_parts.append("status = ?")
+        params.append(status)
+    if dtype:
+        where_parts.append("type = ?")
+        params.append(dtype)
+    where_sql = (" WHERE " + " AND ".join(where_parts)) if where_parts else ""
+
+    items: list[dict] = []
+    total = 0
+    try:
+        with get_conn() as conn:
+            for d in days:
+                tbl = detection_table_name(d)
+                try:
+                    # 计数
+                    cnt = conn.execute(
+                        f"SELECT COUNT(*) FROM {tbl}{where_sql}", params
+                    ).fetchone()[0]
+                    total += cnt
+                    # 分页数据：用 OFFSET/LIMIT 简单实现（单表内）
+                    rows = conn.execute(
+                        f"SELECT id, timestamp, image_id, type, confidence, status, image_path "
+                        f"FROM {tbl}{where_sql} ORDER BY timestamp DESC LIMIT ? OFFSET ?",
+                        params + [page_size, 0],
+                    ).fetchall()
+                    for r in rows:
+                        items.append({
+                            "id": r[0],
+                            "timestamp": r[1],
+                            "image_id": r[2],
+                            "type": r[3],
+                            "confidence": round(r[4], 4) if r[4] is not None else None,
+                            "status": r[5],
+                            "image_path": r[6],
+                            "date": d.isoformat(),
+                        })
+                except Exception:  # noqa: BLE001
+                    continue  # 表可能不存在
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("detection_history 查询失败: %s", exc)
+        return {"code": 1, "message": f"查询失败: {exc}", "data": None}
+
+    # 跨表合并后再按时间倒序、截断到 page_size
+    items.sort(key=lambda x: x["timestamp"], reverse=True)
+    items = items[:page_size]
+
+    return {
+        "code": 0,
+        "message": "ok",
+        "data": {
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "items": items,
+        },
+    }
+
+
+@app.get("/api/sensor/history")
+async def sensor_history(
+    start: str = "",
+    end: str = "",
+    page: int = 1,
+    page_size: int = 50,
+) -> dict:
+    """传感器历史查询（Day6）。
+    Query:
+      start, end: YYYY-MM-DD，默认今天；最多跨度 7 天
+      page, page_size: 分页，默认 1/50，page_size 上限 200
+    返回字段：timestamp/env_t/humidity/light_level/cpu_t/cpu_usage/pm25/co2/tvoc/pressure/pir/flame
+    """
+    from db import get_conn, sensor_table_name
+
+    if page < 1:
+        page = 1
+    if page_size < 1:
+        page_size = 50
+    if page_size > 200:
+        page_size = 200
+
+    days = _date_range(start, end)
+    items: list[dict] = []
+    total = 0
+    try:
+        with get_conn() as conn:
+            for d in days:
+                tbl = sensor_table_name(d)
+                try:
+                    cnt = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
+                    total += cnt
+                    rows = conn.execute(
+                        f"SELECT timestamp, env_t, humidity, light_level, cpu_t, cpu_usage, "
+                        f"pm25, co2, tvoc, pressure, pir, flame "
+                        f"FROM {tbl} ORDER BY timestamp DESC LIMIT ? OFFSET ?",
+                        (page_size, 0),
+                    ).fetchall()
+                    for r in rows:
+                        items.append({
+                            "timestamp": r[0],
+                            "env_t": r[1],
+                            "humidity": r[2],
+                            "light_level": r[3],
+                            "cpu_t": r[4],
+                            "cpu_usage": r[5],
+                            "pm25": r[6],
+                            "co2": r[7],
+                            "tvoc": r[8],
+                            "pressure": r[9],
+                            "pir": r[10],
+                            "flame": r[11],
+                            "date": d.isoformat(),
+                        })
+                except Exception:  # noqa: BLE001
+                    continue
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("sensor_history 查询失败: %s", exc)
+        return {"code": 1, "message": f"查询失败: {exc}", "data": None}
+
+    items.sort(key=lambda x: x["timestamp"], reverse=True)
+    items = items[:page_size]
+
+    return {
+        "code": 0,
+        "message": "ok",
+        "data": {
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "items": items,
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
 # WebSocket 端点
 # ---------------------------------------------------------------------------
 

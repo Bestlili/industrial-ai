@@ -79,11 +79,29 @@ export const detectionApi = {
     end: string
     type?: string
     status?: string
-    limit?: number
-    offset?: number
+    page?: number
+    page_size?: number
   }) => {
-    const q = new URLSearchParams(params as Record<string, string>).toString()
-    return edgeReq(`/detection/history?${q}`)
+    const q = new URLSearchParams(
+      Object.entries(params)
+        .filter(([, v]) => v !== undefined && v !== '')
+        .reduce((acc, [k, v]) => { acc[k] = String(v); return acc }, {} as Record<string, string>)
+    ).toString()
+    return edgeReq<{
+      total: number
+      page: number
+      page_size: number
+      items: Array<{
+        id: number
+        timestamp: string
+        image_id: string
+        type: string
+        confidence: number | null
+        status: string
+        image_path: string | null
+        date: string
+      }>
+    }>(`/detection/history?${q}`)
   },
   latest: () => edgeReq('/detection/latest'),
   summary: (window: string = 'last_1h') =>
@@ -94,9 +112,32 @@ export const detectionApi = {
 // 传感器（边缘端，§2.3）
 // ---------------------------------------------------------------------------
 export const sensorApi = {
-  history: (params: { start: string; end: string; fields?: string; interval?: string }) => {
-    const q = new URLSearchParams(params as Record<string, string>).toString()
-    return edgeReq(`/sensor/history?${q}`)
+  history: (params: { start: string; end: string; page?: number; page_size?: number }) => {
+    const q = new URLSearchParams(
+      Object.entries(params)
+        .filter(([, v]) => v !== undefined && v !== '')
+        .reduce((acc, [k, v]) => { acc[k] = String(v); return acc }, {} as Record<string, string>)
+    ).toString()
+    return edgeReq<{
+      total: number
+      page: number
+      page_size: number
+      items: Array<{
+        timestamp: string
+        env_t: number | null
+        humidity: number | null
+        light_level: number | null
+        cpu_t: number | null
+        cpu_usage: number | null
+        pm25: number | null
+        co2: number | null
+        tvoc: number | null
+        pressure: number | null
+        pir: number | null
+        flame: number | null
+        date: string
+      }>
+    }>(`/sensor/history?${q}`)
   },
   latest: () => edgeReq('/sensor/latest'),
 }
@@ -131,9 +172,15 @@ export const agentApi = {
 // ---------------------------------------------------------------------------
 // 报告生成（云端，§2.5）
 // ---------------------------------------------------------------------------
+export interface ReportResult {
+  report_text: string
+  report_path: string
+  source: 'llm' | 'template'
+  period: string
+}
 export const reportApi = {
   generate: (period: 'daily' | 'weekly', date?: string) =>
-    cloudReq<{ report_id: string; report_text: string; report_path: string; generated_at: string }>(
+    cloudReq<ReportResult>(
       '/report/generate',
       { method: 'POST', body: JSON.stringify({ period, date }) },
     ),
