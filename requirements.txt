@@ -1,11 +1,14 @@
 # ============================================================================
 # 基于边缘AI与大模型智能体的工业质检与预测性维护系统
 # Python 依赖清单 —— 严格遵循《技术规范说明书》§1.3 版本约束
+# 边云协同架构 B：
+#   - 边缘端 (Jetson)  : backend/  —— 采集/推理/传感器/控制/Web
+#   - 云端   (电脑)    : cloud/    —— LLM Agent/报告/前端托管
 # 目标平台: Jetson Orin Nano 8GB / JetPack 6.x / CUDA 12.x / TensorRT 8.6+
 # Python: 3.10+
 # ============================================================================
 
-# --- 后端 Web 服务 (M6) ---
+# --- 边缘端 + 云端共用 ---
 fastapi>=0.110,<0.120
 uvicorn[standard]>=0.27
 python-multipart>=0.0.9          # FastAPI 表单支持
@@ -19,24 +22,13 @@ sqlalchemy>=2.0,<2.1            # 仅用于连接管理，不使用 ORM 建表�
 pyjwt>=2.8,<3.0                 # JWT HS256
 bcrypt>=4.1,<5.0                # 密码哈希
 
-# --- 视觉推理 (M1) ---
+# --- 视觉推理 (M1, 边缘端) ---
 # ultralytics 提供 YOLO11n + TensorRT 导出；版本约束见规范 §1.3
 ultralytics>=8.3.0
 opencv-python>=4.9              # 图像采集 (RTSP/USB)
 numpy>=1.26,<2.0                # Jetson 上 numpy 2.x 兼容性待验证，暂锁 1.x
 
-# --- Agent (M4) ---
-langgraph>=0.2.0
-langchain>=0.3.0
-langchain-core>=0.3.0
-dashscope>=1.20.0               # Qwen-Max 云端 API SDK (规范 §1.3)
-
-# --- 硬件控制 (M5) ---
-# Jetson.GPIO 需在 Jetson 上单独安装（系统包或源码），不通过 pip 在非 Jetson 上装
-# 见 scripts/setup_env.sh
-# Jetson.GPIO>=2.1.0
-
-# --- 传感器采集 (M2) ---
+# --- 传感器采集 (M2, 边缘端) ---
 # I2C/SPI 传感器通过 sysfs / smbus 读取
 smbus2>=0.4.0                   # I2C 传感器（温湿度/光照/CO2 等）
 psutil>=5.9                     # CPU 占用率、运行时间
@@ -52,4 +44,18 @@ jinja2>=3.1                     # 报告模板（降级模式下用模板兜底�
 # --- 测试 (Day 7 验收用) ---
 pytest>=8.0
 pytest-asyncio>=0.23
-httpx>=0.27                     # FastAPI 测试客户端
+httpx>=0.27                     # FastAPI 测试客户端 + 云端调边缘端
+
+# ============================================================================
+# 以下仅云端 (cloud/) 需要 —— Jetson 上可不装
+# ============================================================================
+# --- Agent (M4, 云端) ---
+langgraph>=0.2.0
+langchain>=0.3.0
+langchain-core>=0.3.0
+dashscope>=1.20.0               # Qwen-Max 云端 API SDK (规范 §1.3, 需外网)
+
+# --- 硬件控制 (M5, 边缘端) ---
+# Jetson.GPIO 需在 Jetson 上单独安装（系统包或源码），不通过 pip 在非 Jetson 上装
+# 见 scripts/setup_env.sh
+# Jetson.GPIO>=2.1.0

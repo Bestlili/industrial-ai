@@ -1,13 +1,17 @@
 """
-M6 Web —— FastAPI 应用入口（Day 2 最小可联调版本）
+M6 Web —— 边缘端 FastAPI 应用入口（边云协同架构 B - 边缘端）
 
-对应 plan.md Day 2 任务 7：WebSocket 推送 detection/sensor 事件可推送
-完整 REST API 见 Day 5（auth / history / report / config）
+跑在 Jetson 上，端口 8080。提供：
+  - GET  /api/health              健康检查
+  - GET  /api/status              采集/推理/WS 状态
+  - GET  /api/sensor/latest       最新传感器读数 (云端调)
+  - GET  /api/detection/latest    最新一帧检测结果 (云端调)
+  - GET  /api/health/latest       最新健康评分 (云端调, Day3)
+  - POST /api/control/fan         风扇控制 (云端/规则引擎调, Day4)
+  - WS   /ws                      WebSocket 推送 detection/sensor/health/agent_reply/alarm
 
-本模块提供：
-  - GET  /api/health        健康检查
-  - GET  /api/status        采集/推理/WS 状态
-  - WS   /ws                WebSocket 推送 detection/sensor/health/agent_reply/alarm
+LLM Agent (M4) 已迁移至云端 cloud/，边缘端不再依赖 dashscope/langgraph，
+断网仍可独立工作（约束 §4.2）。
 
 启动：
   uvicorn backend.main:app --host 0.0.0.0 --port 8080
@@ -134,6 +138,148 @@ async def status() -> dict:
             "websocket": ws_manager.stats(),
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# 边云协同：供云端 (cloud/) 调用的 REST API
+# ---------------------------------------------------------------------------
+
+@app.get("/api/sensor/latest")
+async def sensor_latest() -> dict:
+    """最新传感器读数（云端 Agent 工具 get_temperature 调用）。"""
+    reading = sensor_collector.get_latest()
+    if reading is None:
+        return {"code": 1, "message": "暂无传感器数据", "data": None}
+    from dataclasses import asdict, is_dataclass
+    data = asdict(reading) if is_dataclass(reading) else dict(reading)
+    return {"code": 0, "message": "ok", "data": data}
+
+
+@app.get("/api/detection/latest")
+async def detection_latest() -> dict:
+    """最新一帧检测结果（云端 Agent 工具 detect_defect 调用）。"""
+    result, _frame = detection_bridge.get_latest()
+    if result is None:
+        return {"code": 1, "message": "暂无检测结果", "data": None}
+    return {
+        "code": 0,
+        "message": "ok",
+        "data": {
+            "image_id": result.image_id,
+            "timestamp": result.timestamp,
+            "status": result.status,
+            "max_confidence": result.max_confidence,
+            "inference_ms": result.inference_ms,
+            "model_backend": result.model_backend,
+            "fail_count": len(result.fail_boxes),
+            "low_conf_count": len(result.low_conf_boxes),
+            "fail_boxes": [
+                {"x1": b.x1, "y1": b.y1, "x2": b.x2, "y2": b.y2,
+                 "confidence": round(b.confidence, 4), "cls_name": b.cls_name}
+                for b in result.fail_boxes
+            ],
+            "low_conf_boxes": [
+                {"x1": b.x1, "y1": b.y1, "x2": b.x2, "y2": b.y2,
+                 "confidence": round(b.confidence, 4), "cls_name": b.cls_name}
+                for b in result.low_conf_boxes
+            ],
+        },
+    }
+
+
+@app.get("/api/detection/summary")
+async def detection_summary(window: str = "last_1h") -> dict:
+    """时间窗口内缺陷统计（云端 Agent 工具 detect_defect 调用）。
+    window: last_1h / last_24h / today"""
+    from db import get_conn, _write_lock
+    from datetime import datetime, timedelta, date
+
+    now = datetime.now()
+    if window == "last_1h":
+        since = now - timedelta(hours=1)
+        tables = [detection_table_name_safe(since.date()), detection_table_name_safe(now.date())]
+    elif window == "last_24h":
+        since = now - timedelta(hours=24)
+        tables = [detection_table_name_safe((now - timedelta(days=d)).date()) for d in range(0, 2)]
+    else:
+        since = now - timedelta(hours=24)
+        tables = [detection_table_name_safe(now.date())]
+
+    tables = list(dict.fromkeys(tables))  # 去重保序
+    counts = {"pass": 0, "fail": 0, "low_conf": 0}
+    by_type: dict[str, int] = {}
+    total = 0
+
+    try:
+        with get_conn() as conn:
+            for tbl in tables:
+                try:
+                    rows = conn.execute(
+                        f"SELECT type, status, COUNT(*) FROM {tbl} "
+                        f"WHERE timestamp >= ? GROUP BY type, status",
+                        (since.isoformat(),),
+                    ).fetchall()
+                    for t, st, c in rows:
+                        total += c
+                        if st in counts:
+                            counts[st] += c
+                        by_type[t] = by_type.get(t, 0) + c
+                except Exception:  # noqa: BLE001
+                    continue  # 表可能不存在
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("detection_summary 查询失败: %s", exc)
+
+    return {
+        "code": 0,
+        "message": "ok",
+        "data": {
+            "window": window,
+            "since": since.isoformat(),
+            "count": total,
+            **counts,
+            "by_type": by_type,
+            "trend": "stable",
+        },
+    }
+
+
+def detection_table_name_safe(d: date) -> str:
+    from db import detection_table_name
+    return detection_table_name(d)
+
+
+@app.get("/api/health/latest")
+async def health_latest() -> dict:
+    """最新健康评分（云端 Agent 工具 evaluate_health 调用，Day3 实现）。"""
+    try:
+        from modules.m3_health import get_latest_health
+        data = get_latest_health()
+        if data is None:
+            return {"code": 1, "message": "暂无健康评分", "data": None}
+        return {"code": 0, "message": "ok", "data": data}
+    except ImportError:
+        return {"code": 1, "message": "M3 健康评分模块未实现 (Day3)", "data": None}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 1, "message": f"健康评分查询失败: {exc}", "data": None}
+
+
+@app.post("/api/control/fan")
+async def control_fan(body: dict) -> dict:
+    """风扇控制（云端 Agent / 规则引擎调用，Day4 实现）。
+    body: {"action": "on|off", "source": "agent|rule_engine|user"}
+    约束 §4.3：幂等 + 回读 + 3 次重试
+    """
+    action = body.get("action", "off")
+    source = body.get("source", "agent")
+    try:
+        from modules.m5_control import control_fan as _control
+        result = _control(action, source=source)
+        return {"code": 0, "message": "ok", "data": result}
+    except ImportError:
+        return {"code": 1, "message": "M5 控制模块未实现 (Day4)", "data": None}
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("control_fan 异常")
+        return {"code": 1, "message": f"控制失败: {exc}", "data": None}
 
 
 # ---------------------------------------------------------------------------

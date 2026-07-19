@@ -121,9 +121,22 @@ export function useWebSocket(opts: UseWebSocketOptions = {}) {
       return
     }
     manualClose = false
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-    // 通过 vite 代理 /ws → localhost:8080/ws（见 vite.config.ts）
-    ws = new WebSocket(`${proto}://${location.host}/ws`)
+    // 边云协同架构 B：WS 直连边缘端 (Jetson)
+    // 优先读 VITE_EDGE_HOST 环境变量；未配置时回退到 vite 代理 /ws
+    const edgeHost = import.meta.env.VITE_EDGE_HOST as string | undefined
+    if (edgeHost) {
+      const proto = edgeHost.startsWith('https') ? 'wss'
+        : edgeHost.startsWith('http') ? 'ws'
+        : (location.protocol === 'https:' ? 'wss' : 'ws')
+      // 把 http(s)://host:port 转成 ws(s)://host:port
+      const wsBase = edgeHost.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')
+      // 若 edgeHost 已是 ws/wss 前缀则直接用
+      const url = edgeHost.startsWith('ws') ? `${edgeHost}/ws` : `${wsBase}/ws`
+      ws = new WebSocket(url)
+    } else {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws'
+      ws = new WebSocket(`${proto}://${location.host}/ws`)
+    }
 
     ws.onopen = () => {
       connected.value = true
